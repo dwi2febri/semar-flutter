@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <!--
+    If you are serving your web app in a path other than the root, change the
+    href value below to reflect the base path you are serving from.
+
+    The path provided below has to start and end with a slash "/" in order for
+    it to work correctly.
+
+    For more details:
+    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
+
+    This is a placeholder for base href that will be replaced by the value of
+    the `--base-href` argument provided to `flutter build`.
+  -->
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="SEMAR untuk pegawai BKK Jateng.">
+
+  <!-- iOS meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="SEMAR">
+  <link rel="apple-touch-icon" href="icons/SEMAR-192.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="semar-favicon.png"/>
+
+  <title>SEMAR BKK Jateng</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#22469A">
+  <script>
+    if ('serviceWorker' in navigator && window.isSecureContext) {
+      let updatingWorker = false;
+      let lastWorkerCheck = 0;
+      const updatePwaWorker = async (force = false) => {
+        if (updatingWorker || !navigator.onLine || document.visibilityState === 'hidden') return;
+        if (!force && Date.now() - lastWorkerCheck < 60000) return;
+        updatingWorker = true;
+        lastWorkerCheck = Date.now();
+        try {
+          const registration = await navigator.serviceWorker.register('/pwa/service-worker?v=offline-v2', {
+            scope: '/', updateViaCache: 'none',
+          });
+          await registration.update();
+          if (registration.waiting) registration.waiting.postMessage({type: 'SKIP_WAITING'});
+          for (const previous of await navigator.serviceWorker.getRegistrations()) {
+            const worker = previous.active || previous.waiting || previous.installing;
+            if (worker && new URL(previous.scope).pathname === '/absen/' &&
+                new URL(worker.scriptURL).pathname === '/absen/flutter_service_worker.js') {
+              await previous.unregister();
+            }
+          }
+          registration.active?.postMessage({type: 'CLAIM_CLIENTS'});
+          const installing = registration.installing;
+          installing?.addEventListener('statechange', () => {
+            if (installing.state === 'activated') installing.postMessage({type: 'CLAIM_CLIENTS'});
+          });
+        } catch (error) {
+          console.warn('Pembaruan halaman offline SEMAR belum tersedia.', error);
+        } finally {
+          updatingWorker = false;
+        }
+      };
+      updatePwaWorker(true);
+      window.addEventListener('online', () => updatePwaWorker(true));
+      document.addEventListener('visibilitychange', () => updatePwaWorker());
+    }
+  </script>
+</head>
+<body>
+  <style>
+    #semar-startup {
+      position: fixed;
+      inset: 0;
+      z-index: 10000;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: radial-gradient(ellipse at 50% 38%, #e7f0ff, transparent 48%),
+                  linear-gradient(160deg, #fff, #f5f9ff);
+      color: #142843;
+      font: 16px system-ui, sans-serif;
+      text-align: center;
+    }
+    #semar-startup-icon {
+      display: block;
+      margin: 0 auto 22px;
+      border-radius: 22px;
+      box-shadow: 0 12px 30px rgb(27 69 138 / 20%);
+    }
+    #semar-startup-dots {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      height: 20px;
+    }
+    #semar-startup-dots span {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #285aaa;
+      animation: semar-startup-bounce 1.2s ease-in-out infinite;
+    }
+    #semar-startup-dots span:nth-child(2) { animation-delay: 140ms; }
+    #semar-startup-dots span:nth-child(3) { animation-delay: 280ms; }
+    #semar-startup:not([data-failed]) #semar-startup-status {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      clip-path: inset(50%);
+      overflow: hidden;
+    }
+    #semar-startup[data-failed] #semar-startup-dots { display: none; }
+    #semar-reload {
+      padding: 10px 16px;
+      color: white;
+      background: #22469a;
+      border: 0;
+      border-radius: 8px;
+      font: inherit;
+    }
+    @keyframes semar-startup-bounce {
+      0%, 50%, 100% { transform: translateY(0); opacity: .55; }
+      25% { transform: translateY(-7px); opacity: 1; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #semar-startup-dots span { animation: none; }
+    }
+  </style>
+  <main id="semar-startup">
+    <div>
+      <img id="semar-startup-icon" src="icons/SEMAR-192.png" alt="" width="88" height="88">
+      <div id="semar-startup-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+      <p id="semar-startup-status" role="status">Memuat SEMAR&hellip;</p>
+      <button id="semar-reload" type="button" hidden>Coba lagi</button>
+      <noscript>Aktifkan JavaScript di pengaturan browser untuk membuka SEMAR.</noscript>
+    </div>
+  </main>
+  <script>
+    const startup = document.getElementById('semar-startup');
+    const startupStatus = document.getElementById('semar-startup-status');
+    const reload = document.getElementById('semar-reload');
+    reload.addEventListener('click', () => window.location.reload());
+    window.semarStartupFailed = (error) => {
+      if (!startup.isConnected) return;
+      if (error) console.error('SEMAR gagal memuat Flutter', error);
+      startupStatus.textContent = 'Periksa koneksi jaringan Anda.';
+      startup.setAttribute('data-failed', '');
+      reload.hidden = false;
+    };
+    const startupTimeout = setTimeout(window.semarStartupFailed, 25000);
+    window.addEventListener('flutter-first-frame', () => {
+      clearTimeout(startupTimeout);
+      startup.remove();
+    }, { once: true });
+    window.addEventListener('error', (event) => {
+      if (event.target instanceof HTMLScriptElement &&
+          new URL(event.target.src).pathname === new URL('flutter_bootstrap.js', document.baseURI).pathname) {
+        window.semarStartupFailed(event);
+      }
+    }, true);
+  </script>
+  <!--
+    You can customize the "flutter_bootstrap.js" script.
+    This is useful to provide a custom configuration to the Flutter loader
+    or to give the user feedback during the initialization process.
+
+    For more details:
+    * https://docs.flutter.dev/platform-integration/web/initialization
+  -->
+  <script>
+    window.ruangHadirDownload = (bytes, filename) => {
+      const url = URL.createObjectURL(new Blob([bytes]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    };
+  </script>
+  <script src="attachment-picker.js?v=ios-pdf-1"></script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

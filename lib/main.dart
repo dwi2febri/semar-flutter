@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/api.dart';
+import 'core/android_push.dart';
+import 'screens/records.dart';
 import 'core/ui.dart';
 import 'screens/android_update_gate.dart';
 import 'screens/login.dart';
@@ -28,10 +30,25 @@ class _SEMARAppState extends State<SEMARApp> {
   late final AppearanceController appearance = AppearanceController(
     session.storage,
   );
+  late final AndroidPushController push = AndroidPushController(
+    session: session,
+    openInbox: () {
+      navigator.currentState?.push(
+        MaterialPageRoute(
+          builder: (_) => RecordsScreen(
+            session: session,
+            kind: 'notifications',
+            title: 'Notifikasi',
+          ),
+        ),
+      );
+    },
+  );
   @override
   void initState() {
     super.initState();
     session.addListener(changed);
+    push.start();
     appearance.restore();
     session.boot();
   }
@@ -50,6 +67,7 @@ class _SEMARAppState extends State<SEMARApp> {
 
   @override
   void dispose() {
+    push.dispose();
     session.removeListener(changed);
     appearance.dispose();
     if (widget.session == null) {

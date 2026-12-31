@@ -1,5 +1,9 @@
 package com.bkkjateng.siabsen
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import com.google.firebase.messaging.FirebaseMessaging
 import android.app.AlertDialog
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
@@ -11,10 +15,39 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private var pushChannel: MethodChannel? = null
+    private var permissionResult: MethodChannel.Result? = null
     private var pendingAuthentication: CancellationSignal? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        pushChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.bkkjateng.siabsen/push").also { channel ->
+            SemarMessagingService.onTokenRefresh = { channel.invokeMethod("tokenRefresh", null) }
+            channel.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "setSignedIn" -> {
+                        SemarMessagingService.setSignedIn(this, call.arguments == true)
+                        result.success(null)
+                    }
+                    "requestPermission" -> {
+                        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                            val prefs = getSharedPreferences("semar_push", MODE_PRIVATE)
+                            if (permissionResult != null || prefs.getBoolean("permission_requested", false)) result.success(false) else {
+                                prefs.edit().putBoolean("permission_requested", true).apply()
+                                permissionResult = result
+                                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7104)
+                            }
+                        } else result.success(true)
+                    }
+                    "getToken" -> FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
+                        if (task.isSuccessful) result.success(task.result)
+                        else result.error("FCM_UNAVAILABLE", "Layanan notifikasi belum tersedia.", null)
+                    }
+                    "takeInitialNotification" -> result.success(takePushId(intent))
+                    else -> result.notImplemented()
+                }
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.bkkjateng.siabsen/updates").setMethodCallHandler { call, result ->
             when (call.method) {
                 "installed" -> result.success(ApkUpdates.installed(this))
@@ -53,6 +86,28 @@ class MainActivity : FlutterActivity() {
                 "authenticate" -> authenticate(result)
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    private fun takePushId(source: Intent?): String? {
+        val id = source?.getStringExtra(SemarMessagingService.EXTRA_ID)
+            ?: source?.getStringExtra("notification_id")
+        source?.removeExtra(SemarMessagingService.EXTRA_ID)
+        source?.removeExtra("notification_id")
+        return id?.takeIf { it.matches(Regex("[1-9][0-9]{0,18}")) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        takePushId(intent)?.let { pushChannel?.invokeMethod("notificationOpened", it) }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 7104) {
+            permissionResult?.success(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+            permissionResult = null
         }
     }
 
@@ -145,6 +200,10 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        SemarMessagingService.onTokenRefresh = null
+        pushChannel?.setMethodCallHandler(null)
+        permissionResult?.success(false)
+        permissionResult = null
         pendingAuthentication?.cancel()
         super.onDestroy()
     }

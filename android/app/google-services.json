@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "565324756673",
+    "project_id": "semar-push",
+    "storage_bucket": "semar-push.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:565324756673:android:dae9d49a8e591067b60640",
+        "android_client_info": {
+          "package_name": "com.bkkjateng.siabsen"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBViUtm7xoPT7VcV3UzX_KX58VAJXhdW3A"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
